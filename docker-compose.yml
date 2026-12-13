@@ -1,0 +1,59 @@
+services:
+  db:
+    image: mysql:8.0
+    command: --default-authentication-plugin=mysql_native_password
+    environment:
+      MYSQL_DATABASE: night_watch
+      MYSQL_ROOT_PASSWORD: nightwatch
+    ports:
+      - "3307:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-pnightwatch"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  app:
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      APP_NAME: NightWatch
+      APP_ENV: local
+      APP_DEBUG: "true"
+      APP_KEY: "base64:S2VrgLluhH2utwtWpo2yZMZT9tmLLB4/fGAZN7rv8q8="
+      APP_URL: http://localhost:8000
+      LOG_CHANNEL: stderr
+      LOG_LEVEL: warning
+      DB_CONNECTION: mysql
+      DB_HOST: db
+      DB_PORT: "3306"
+      DB_DATABASE: night_watch
+      DB_USERNAME: root
+      DB_PASSWORD: nightwatch
+      CACHE_STORE: file
+      SESSION_DRIVER: file
+      QUEUE_CONNECTION: sync
+      NIGHTWATCH_LEASE_TTL_MS: "15000"
+      NIGHTWATCH_DEADLOCK_RETRIES: "3"
+    volumes:
+      - ./:/var/www/html
+    command: ["php-fpm"]
+
+  web:
+    image: nginx:alpine
+    depends_on:
+      - app
+    ports:
+      - "8000:80"
+    volumes:
+      - ./:/var/www/html:ro
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+
+volumes:
+  mysql_data:
